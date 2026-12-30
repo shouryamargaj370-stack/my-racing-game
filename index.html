@@ -1,0 +1,263 @@
+ 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Racing Project V5.1</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#101820;font-family:Arial;color:white;touch-action:none}
+canvas{position:fixed;inset:0;z-index:0}
+#hud{position:fixed;top:15px;left:15px;z-index:5;font-weight:bold;text-shadow:0 2px 5px black}
+#speed{font-size:27px;color:#00eaff}
+#controls{position:fixed;bottom:20px;left:0;right:0;z-index:8;display:flex;justify-content:space-between;padding:0 20px;align-items:end}
+.group{display:flex;gap:12px}
+button{border:1px solid #ffffff66;background:#182b40cc;color:white;border-radius:15px;padding:17px 20px;font-size:16px;font-weight:bold;touch-action:none}
+button:active{background:#00a9c7}
+#nitro{background:#d85a00}
+#overlay{position:fixed;inset:0;z-index:20;background:#000b;display:flex;align-items:center;justify-content:center;text-align:center}
+.panel{background:#142536;padding:30px;border-radius:20px;width:85%;max-width:350px;border:1px solid #00d9ff}
+#start{background:#00a9d0;width:100%;margin-top:15px}
+</style>
+</head>
+<body>
+<div id="hud">
+  <div id="speed">0 KM/H</div>
+  <div id="score">DISTANCE: 0 m</div>
+</div>
+
+<div id="controls">
+  <div class="group">
+    <button id="left">◀</button>
+    <button id="right">▶</button>
+  </div>
+  <div class="group">
+    <button id="brake">BRAKE</button>
+    <button id="gas">GAS</button>
+    <button id="nitro">NITRO</button>
+  </div>
+</div>
+
+<div id="overlay">
+  <div class="panel">
+    <h1>🏎️ RACING V5.1</h1>
+    <p>3D Highway Racing</p>
+    <p>Auto Drive Enabled</p>
+    <button id="start">START RACE</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+scene.fog = new THREE.Fog(0x87ceeb,45,190);
+
+const camera = new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,500);
+camera.position.set(0,5,10);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x536344,2));
+const sun=new THREE.DirectionalLight(0xffffff,2.2);
+sun.position.set(-20,35,15);
+sun.castShadow=true;
+scene.add(sun);
+
+const mat=(color,roughness=.8)=>new THREE.MeshStandardMaterial({color,roughness});
+
+const road=new THREE.Mesh(new THREE.PlaneGeometry(18,500),mat(0x30343a));
+road.rotation.x=-Math.PI/2;
+road.position.set(0,-.06,-170);
+scene.add(road);
+
+const grass=new THREE.Mesh(new THREE.PlaneGeometry(500,500),mat(0x28713a));
+grass.rotation.x=-Math.PI/2;
+grass.position.set(0,-.12,-170);
+scene.add(grass);
+
+const lineMat=mat(0xffffff);
+const lines=[];
+for(let z=-350;z<20;z+=12){
+  for(const x of [-3,3]){
+    const line=new THREE.Mesh(new THREE.BoxGeometry(.13,.025,5),lineMat);
+    line.position.set(x,0,z);
+    scene.add(line);lines.push(line);
+  }
+}
+
+function makeCar(color){
+ const car=new THREE.Group();
+ const body=new THREE.Mesh(new THREE.BoxGeometry(1.8,.55,3.5),mat(color,.35));
+ body.position.y=.75;body.castShadow=true;car.add(body);
+
+ const hood=new THREE.Mesh(new THREE.BoxGeometry(1.7,.22,1.1),mat(color,.3));
+ hood.position.set(0,1.05,-1.05);car.add(hood);
+
+ const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.35,.75,1.65),mat(0x172b3b,.25));
+ cabin.position.set(0,1.32,.15);car.add(cabin);
+
+ const glass=new THREE.Mesh(new THREE.BoxGeometry(1.39,.06,1.4),mat(0x4a9bb5,.2));
+ glass.position.set(0,1.58,.15);car.add(glass);
+
+ const wheels=[];
+ for(const x of [-.98,.98]){
+  for(const z of [-1.05,1.05]){
+   const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.39,.39,.27,20),mat(0x111111));
+   wheel.rotation.z=Math.PI/2;
+   wheel.position.set(x,.42,z);
+   wheel.castShadow=true;car.add(wheel);wheels.push(wheel);
+  }
+ }
+ const lightMat=new THREE.MeshBasicMaterial({color:0xffffcc});
+ for(const x of [-.62,.62]){
+  const lamp=new THREE.Mesh(new THREE.BoxGeometry(.35,.15,.06),lightMat);
+  lamp.position.set(x,.85,-1.78);car.add(lamp);
+ }
+ car.userData.wheels=wheels;
+ return car;
+}
+
+const player=makeCar(0xff2020);
+player.position.set(0,0,3);
+scene.add(player);
+
+const traffic=[];
+for(let i=0;i<7;i++){
+ const c=makeCar([0xeeeeee,0x1266dd,0xffaa00,0x222222][i%4]);
+ c.scale.set(.9,.9,.9);
+ c.position.set([-5,-1.7,1.7,5][i%4],0,-35-i*43);
+ scene.add(c);traffic.push(c);
+}
+
+const trees=[];
+function makeTree(x,z){
+ const g=new THREE.Group();
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.25,2,7),mat(0x704326));
+ trunk.position.y=1;g.add(trunk);
+ const top=new THREE.Mesh(new THREE.ConeGeometry(1.2,3,8),mat(0x17602d));
+ top.position.y=3.1;g.add(top);
+ g.position.set(x,0,z);scene.add(g);trees.push(g);
+}
+for(let z=-350;z<15;z+=13){
+ makeTree(-12,z);makeTree(12,z-6);
+}
+
+let speed=0,distance=0,playerX=0;
+let playing=false,gameOver=false;
+let gas=false,braking=false,nitro=false,left=false,right=false;
+
+function hold(id,fn){
+ const el=document.getElementById(id);
+ el.addEventListener('pointerdown',e=>{e.preventDefault();fn(true)});
+ for(const ev of ['pointerup','pointercancel','pointerleave'])
+ el.addEventListener(ev,()=>fn(false));
+}
+hold('gas',v=>gas=v);
+hold('brake',v=>braking=v);
+hold('nitro',v=>nitro=v);
+hold('left',v=>left=v);
+hold('right',v=>right=v);
+
+const overlay=document.getElementById('overlay');
+document.getElementById('start').addEventListener('click',startGame);
+
+function startGame(){
+ speed=100;distance=0;playerX=0;
+ gameOver=false;playing=true;
+ overlay.style.display='none';
+}
+
+function endGame(){
+ playing=false;gameOver=true;speed=0;
+ overlay.style.display='flex';
+ overlay.querySelector('h1').textContent='💥 GAME OVER';
+ overlay.querySelector('p').textContent='Distance: '+Math.floor(distance)+' m';
+ document.getElementById('start').textContent='RESTART';
+}
+
+function update(dt){
+ if(!playing)return;
+
+ // FIX: AUTO DRIVE + GAS ACCELERATION
+ if(braking){
+   speed=Math.max(0,speed-170*dt);
+ }else{
+   const targetSpeed=nitro?250:(gas?200:120);
+   speed=THREE.MathUtils.damp(speed,targetSpeed,3,dt);
+ }
+
+ if(left)playerX-=7*dt;
+ if(right)playerX+=7*dt;
+ playerX=THREE.MathUtils.clamp(playerX,-6,6);
+
+ player.position.x=THREE.MathUtils.damp(player.position.x,playerX,8,dt);
+ player.rotation.z=THREE.MathUtils.damp(player.rotation.z,
+   (right?-.12:0)+(left?.12:0),6,dt);
+
+ // World movement creates forward-driving effect
+ const movement=speed*dt*.75;
+ distance+=movement*.1;
+
+ lines.forEach(line=>{
+  line.position.z+=movement;
+  if(line.position.z>10)line.position.z-=360;
+ });
+
+ trees.forEach(tree=>{
+  tree.position.z+=movement;
+  if(tree.position.z>15)tree.position.z-=365;
+ });
+
+ traffic.forEach(car=>{
+  car.position.z+=movement*.85;
+  if(car.position.z>8){
+   car.position.z=-260-Math.random()*100;
+   car.position.x=[-5,-1.7,1.7,5][Math.floor(Math.random()*4)];
+  }
+  if(Math.abs(car.position.z-player.position.z)<2.8 &&
+     Math.abs(car.position.x-player.position.x)<1.55){
+     endGame();
+  }
+ });
+
+ player.userData.wheels.forEach(w=>w.rotation.x+=movement*.2);
+
+ camera.position.x=THREE.MathUtils.damp(camera.position.x,player.position.x*.45,3,dt);
+ camera.position.y=5.2;
+ camera.position.z=10;
+ camera.lookAt(player.position.x*.35,1,-5);
+
+ document.getElementById('speed').textContent=Math.floor(speed)+' KM/H';
+ document.getElementById('score').textContent='DISTANCE: '+Math.floor(distance)+' m';
+}
+
+let previous=performance.now();
+function animate(now){
+ requestAnimationFrame(animate);
+ const dt=Math.min((now-previous)/1000,.04);
+ previous=now;
+ update(dt);
+ renderer.render(scene,camera);
+}
+requestAnimationFrame(animate);
+
+addEventListener('resize',()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
+
+
+
+
